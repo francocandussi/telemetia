@@ -7,13 +7,14 @@ Requisitos: Firefox + geckodriver, y el sitio servido.
     geckodriver --port 4444                    # en otra
     python3 tests/e2e.py [carpeta_capturas]    # o: npm run test:e2e
 
-Variables: SITE_URL (http://localhost:4321/telemetia), WEBDRIVER_URL (http://localhost:4444).
+Variables: SITE_URL (http://localhost:4321; para la web publicada:
+https://francocandussi.github.io/telemetia), WEBDRIVER_URL (http://localhost:4444).
 Sale con código 1 si alguna prueba falla.
 """
 import base64, json, os, sys, tempfile, time, urllib.error, urllib.request
 
 W = os.environ.get("WEBDRIVER_URL", "http://localhost:4444")
-SITE = os.environ.get("SITE_URL", "http://localhost:4321/telemetia").rstrip("/")
+SITE = os.environ.get("SITE_URL", "http://localhost:4321").rstrip("/")
 EL = "element-6066-11e4-a52e-4f735466cecf"
 OUT = sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp(prefix="telemetia-e2e-")
 os.makedirs(OUT, exist_ok=True)

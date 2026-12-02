@@ -28,7 +28,7 @@ npm run build         # sitio estático en dist/
 npm run preview       # sirve dist/
 ```
 
-Cada push a `main` compila y publica el sitio en GitHub Pages (`.github/workflows/deploy.yml`). Para otro hosting en la raíz del dominio: `BASE_PATH=/ npm run build` y publicar `dist/`.
+Cada push a `main` compila y publica el sitio en GitHub Pages (`.github/workflows/deploy.yml`). En local el sitio va en la raíz (`http://localhost:4321/`); el workflow compila con `BASE_PATH=/telemetia` para Pages. Para otro hosting, publicar `dist/` tal cual.
 
 ## Métricas de ritmo (1996+)
 

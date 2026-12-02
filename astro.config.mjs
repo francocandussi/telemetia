@@ -2,9 +2,9 @@
 import { defineConfig } from 'astro/config';
 import svelte from '@astrojs/svelte';
 
-// GitHub Pages sirve el sitio en https://francocandussi.github.io/telemetia/
-// Para otro hosting en la raíz: BASE_PATH=/ npm run build
-const base = process.env.BASE_PATH ?? '/telemetia';
+// En local el sitio va en la raíz (http://localhost:4321/).
+// GitHub Pages lo sirve en /telemetia/: el workflow compila con BASE_PATH=/telemetia
+const base = process.env.BASE_PATH ?? '/';
 
 export default defineConfig({
   site: 'https://francocandussi.github.io',

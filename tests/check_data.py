@@ -16,7 +16,7 @@ from urllib.parse import unquote, urlparse
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 D = os.path.join(ROOT, "public", "data")
 DIST = os.path.join(ROOT, "dist")
-BASE = "/" + os.environ.get("BASE_PATH", "/telemetia").strip("/") + "/"
+BASE = "/" + os.environ.get("BASE_PATH", "/").strip("/") + "/"
 BASE = "/" if BASE == "//" else BASE
 problems = []
 
