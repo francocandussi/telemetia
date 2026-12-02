@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import LineChart, { type Series } from './LineChart.svelte';
   import Picker from './Picker.svelte';
+  import Photo from './Photo.svelte';
   import { getMeta, getDriver, readParam, writeParams, href, type Meta, type Driver } from '../lib/data';
   import { careerStats, seasonSeries, cumulativeWins, headToHead, type XMode, type CareerStats } from '../lib/stats';
   import * as f from '../lib/format';
@@ -102,7 +103,7 @@
   const tmSeries = $derived(mk((x) => x.ss.map((s) => ({ x: s.y, y: s.tmQ, label: `${s.y} · ${s.teams.join(' / ')}` }))));
   const ptsSeries = $derived(mk((x) => x.ss.map((s) => ({ x: s.y, y: s.modernPerStart, label: `${s.y} · ${s.teams.join(' / ')}` }))));
 
-  type Row = { label: string; get: (s: CareerStats) => number | null; fmt: (v: number | null) => string; better: 'hi' | 'lo' | null; hint?: string };
+  type Row = { label: string; get: (s: CareerStats, d: Driver) => number | null; fmt: (v: number | null) => string; better: 'hi' | 'lo' | null; hint?: string };
   const groups: { title: string; note?: string; rows: Row[] }[] = [
     {
       title: 'Palmarés',
@@ -118,6 +119,14 @@
         { label: '% de poles', get: (s) => s.polePct, fmt: f.pct, better: 'hi' },
         { label: 'Vueltas rápidas', get: (s) => s.fl, fmt: f.int, better: 'hi', hint: 'Registradas desde 2004' },
         { label: 'Puntos oficiales', get: (s) => s.points, fmt: f.int, better: null, hint: 'Cada era tuvo su sistema: no comparables' },
+      ],
+    },
+    {
+      title: 'Hitos',
+      rows: [
+        { label: 'Edad en el debut', get: (_s, d) => d.firsts?.debut?.age ?? null, fmt: (v) => (v === null ? '—' : `${v} años`), better: null },
+        { label: 'Edad en su primera victoria', get: (_s, d) => d.firsts?.win?.age ?? null, fmt: (v) => (v === null ? '—' : `${v} años`), better: 'lo' },
+        { label: 'Año de la primera victoria', get: (_s, d) => d.firsts?.win?.y ?? null, fmt: (v) => (v === null ? '—' : String(v)), better: null },
       ],
     },
     {
@@ -154,7 +163,7 @@
 
   function best(r: Row): number | null {
     if (!r.better || stats.length < 2) return null;
-    const vals = stats.map((x) => r.get(x.s)).filter((v): v is number => v !== null && Number.isFinite(v));
+    const vals = stats.map((x) => r.get(x.s, x.d)).filter((v): v is number => v !== null && Number.isFinite(v));
     if (vals.length < 2) return null;
     return r.better === 'hi' ? Math.max(...vals) : Math.min(...vals);
   }
@@ -219,8 +228,13 @@
   <div class="cards fade-in" style:--n={drivers.length}>
     {#each stats as x (x.ref)}
       <article class="dcard" style:--c={x.color}>
-        <p class="eyebrow">{f.flag(x.d.cc)} {f.country(x.d.cc)} · {x.d.seasons[0].y}–{x.d.seasons[x.d.seasons.length - 1].y}</p>
-        <h3><a href={href(`piloto/${x.ref}/`)}>{x.d.name}</a></h3>
+        <div class="dhead">
+          <Photo img={x.d.img} name={x.d.name} size="md" />
+          <div>
+            <p class="eyebrow">{f.flag(x.d.cc)} {f.country(x.d.cc)} · {x.d.seasons[0].y}–{x.d.seasons[x.d.seasons.length - 1].y}</p>
+            <h3><a href={href(`piloto/${x.ref}/`)}>{x.d.name}</a></h3>
+          </div>
+        </div>
         <div class="mini">
           <div><b>{x.s.titles}</b><span>títulos</span></div>
           <div><b>{x.s.wins}</b><span>victorias</span></div>
@@ -253,7 +267,7 @@
               <tr>
                 <td title={r.hint}>{r.label}{#if r.hint}<sup aria-hidden="true">?</sup>{/if}</td>
                 {#each stats as x (x.ref)}
-                  {@const v = r.get(x.s)}
+                  {@const v = r.get(x.s, x.d)}
                   <td class="n" class:best={b !== null && v === b}>{r.fmt(v)}</td>
                 {/each}
               </tr>
@@ -437,7 +451,13 @@
   }
   .dcard h3 {
     font-size: 1.2rem;
-    margin: 0.15rem 0 0.7rem;
+    margin: 0.15rem 0 0;
+  }
+  .dhead {
+    display: flex;
+    gap: 0.8rem;
+    align-items: center;
+    margin-bottom: 0.8rem;
   }
   .dcard h3 a {
     text-decoration: none;

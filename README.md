@@ -15,14 +15,16 @@ Web para comparar históricamente pilotos y circuitos de Fórmula 1 (1950 → ho
 | Fuente | Qué aporta |
 |---|---|
 | [Jolpica F1](https://github.com/jolpica/jolpica-f1) (sucesor de Ergast) | Resultados, clasificaciones y campeonatos desde 1950, vueltas desde 1996, boxes desde 2011 |
-| [TracingInsights-Archive](https://github.com/TracingInsights-Archive) (Apache-2.0, generado con FastF1) | Telemetría 2018+: velocidad, acelerador, freno, marcha, sectores, trampas de velocidad y neumáticos |
+| [TracingInsights-Archive](https://github.com/TracingInsights-Archive) (Apache-2.0, generado con FastF1) | Telemetría 2018+: velocidad, acelerador, freno, marcha, sectores, trampas de velocidad, neumáticos, clima y control de carrera (Safety Car, VSC, banderas rojas) |
+| [Wikipedia](https://es.wikipedia.org) / [Wikimedia Commons](https://commons.wikimedia.org) | Fotos de pilotos y mapas de circuitos (enlazados, con autor y licencia) y resúmenes en español |
 
 ## Comandos
 
 ```bash
 nvm use 22            # Node 22 LTS
 npm run data          # descarga el volcado de Jolpica y regenera public/data
-npm run telemetry     # baja sólo los GPs nuevos de telemetría (correr después de `data`)
+npm run telemetry     # baja sólo los GPs nuevos de telemetría + clima/SC (correr después de `data`)
+npm run media         # fotos y resúmenes de Wikipedia (lento a propósito: 1 pedido/s)
 npm run dev           # servidor de desarrollo en http://localhost:4321
 npm run build         # sitio estático en dist/
 npm run preview       # sirve dist/
@@ -48,7 +50,7 @@ FastF1 directo ya no sirve sin una suscripción F1 TV Access (cambio de Formula 
 
 ```bash
 npm test              # compila y valida datos + enlaces (tests/check_data.py)
-npm run test:e2e      # 45 pruebas de uso en Firefox (tests/e2e.py)
+npm run test:e2e      # 61 pruebas de uso en Firefox (tests/e2e.py)
 ```
 
 `test:e2e` necesita el sitio servido (`npm run preview`) y `geckodriver --port 4444` corriendo. Usa sólo la biblioteca estándar de Python.
@@ -56,5 +58,6 @@ npm run test:e2e      # 45 pruebas de uso en Firefox (tests/e2e.py)
 ## Créditos y licencias de los datos
 
 - Datos históricos: [Jolpica F1](https://github.com/jolpica/jolpica-f1) (continuación de Ergast). Sujetos a sus términos de uso.
+- Fotos y textos: Wikipedia y Wikimedia Commons. Las imágenes se enlazan (no se copian) y cada una muestra su autor y licencia (CC BY, CC BY-SA, dominio público, etc.); los resúmenes son de la Wikipedia en español (CC BY-SA 4.0).
 - Telemetría: [TracingInsights-Archive](https://github.com/TracingInsights-Archive), Apache-2.0, generada con [FastF1](https://github.com/theOehrly/Fast-F1).
 - Proyecto no oficial, sin relación con Formula 1 ni la FIA. F1 y Formula 1 son marcas de Formula One Licensing B.V.

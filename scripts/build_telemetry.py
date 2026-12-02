@@ -21,6 +21,7 @@ import argparse
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 import time
@@ -33,6 +34,7 @@ from concurrent.futures import ThreadPoolExecutor
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "public", "data")
 OUT = os.path.join(DATA, "t")
+OUT_X = os.path.join(DATA, "x")  # agregados: circuits.json, env.json, drivers.json
 OWNER = "TracingInsights-Archive"
 RAW = f"https://raw.githubusercontent.com/{OWNER}"
 API = f"https://api.github.com/repos/{OWNER}"
@@ -395,11 +397,203 @@ def build_race(year, folder, rd, gp, circ, codes, force):
     return f"{len(drivers)} pilotos"
 
 
+SESSION_FILE = re.compile(r"^(\d{4})-(\d+)-([QR])\.json$")
+
+
+def session_files():
+    return sorted(n for n in os.listdir(OUT) if SESSION_FILE.match(n))
+
+
+# ---------------------------------------------------------------------------
+# Clima y control de carrera (Safety Car, VSC, bandera roja)
+
+
+def avg(xs):
+    xs = [x for x in xs if x is not None]
+    return round(sum(xs) / len(xs), 1) if xs else None
+
+
+def session_env(year, folder, sess):
+    w = raw(year, f"{folder}/{sess}/weather.json") or {}
+    rc = raw(year, f"{folder}/{sess}/rcm.json") or {}
+    env = {}
+    if w.get("wAT"):
+        air = [num(x) for x in w["wAT"]]
+        trk = [num(x) for x in w.get("wTT", [])]
+        rain = [x is True or x == "True" for x in w.get("wR", [])]
+        env.update({
+            "air": avg(air), "track": avg(trk),
+            "trackMax": max((x for x in trk if x is not None), default=None),
+            "hum": avg([num(x) for x in w.get("wH", [])]),
+            "wind": avg([num(x) for x in w.get("wWS", [])]),
+            "rain": round(sum(rain) / len(rain), 2) if rain else None,  # fracción del tiempo con lluvia
+        })
+    msgs = [str(m).upper() for m in rc.get("msg", [])]
+    laps = rc.get("lap", [None] * len(msgs))
+    if msgs:
+        env["sc"] = sum(1 for m in msgs if m.startswith("SAFETY CAR DEPLOYED"))
+        env["vsc"] = sum(1 for m in msgs if m.startswith("VIRTUAL SAFETY CAR DEPLOYED"))
+        env["red"] = sum(1 for m in msgs if m.strip() == "RED FLAG")
+        env["scLaps"] = sorted({int(num(l)) for m, l in zip(msgs, laps) if m.startswith("SAFETY CAR DEPLOYED") and num(l)})
+    return env or None
+
+
+def add_env(year, folder, rd, force=False):
+    """Agrega 'env' a los archivos Q/R ya generados de ese GP."""
+    done = 0
+    for s, sess in (("R", "Race"), ("Q", "Qualifying")):
+        path = os.path.join(OUT, f"{year}-{rd}-{s}.json")
+        if not os.path.exists(path):
+            continue
+        with open(path, encoding="utf-8") as f:
+            d = json.load(f)
+        if "env" in d and not force:
+            continue
+        d["env"] = session_env(year, folder, sess)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(d, f, ensure_ascii=False, separators=(",", ":"))
+        done += 1
+    return done
+
+
+# ---------------------------------------------------------------------------
+# Agregados para las fichas de circuitos y pilotos
+
+
+WET_TYRES = {"INTERMEDIATE", "WET"}
+COMPOUNDS = {"HYPERSOFT", "ULTRASOFT", "SUPERSOFT", "SOFT", "MEDIUM", "HARD", "SUPERHARD", "INTERMEDIATE", "WET"}
+
+
+def brake_zones(brk):
+    """Frenadas por vuelta: tramos de freno separados por al menos 50 m sin frenar."""
+    n, off = 0, 99
+    for b in brk:
+        if b:
+            if off >= 5:
+                n += 1
+            off = 0
+        else:
+            off += 1
+    return n
+
+
+def aggregate():
+    races = {}
+    for name in session_files():
+        y, rd, s = SESSION_FILE.match(name).groups()
+        with open(os.path.join(OUT, name), encoding="utf-8") as f:
+            races.setdefault((int(y), int(rd)), {})[s] = json.load(f)
+
+    circuits, env_idx, drv = {}, {}, {}
+    for (y, rd), ss in sorted(races.items()):
+        q, r = ss.get("Q"), ss.get("R")
+        base = q or r
+        circ = base["c"]
+        row = {"y": y, "rd": rd}
+        if q:
+            pole = next((d for d in q["drivers"] if d["tel"]), None)
+            if pole:
+                tel = pole["tel"]
+                row["len"] = tel["len"]
+                row["poleSpeed"] = round(tel["len"] / pole["lap"]["t"] * 3.6, 1)
+                thr = [v for v in tel["thr"] if v is not None]
+                row["fullThr"] = round(sum(1 for v in thr if v >= 98) / len(thr) * 100, 1) if thr else None
+                row["brakes"] = brake_zones(tel["brk"])
+                row["corners"] = len(q.get("corners") or []) or None
+            vq = [(d["vmax"], d) for d in q["drivers"] if d.get("vmax")]
+            if vq:
+                v, who = max(vq, key=lambda t: t[0])
+                row["vmaxQ"], row["vmaxQwho"] = v, who.get("r")
+                med = sorted(v for v, _ in vq)[len(vq) // 2]
+                for v, d in vq:
+                    if d.get("r"):
+                        e = drv.setdefault(d["r"], {"vq": {}, "rec": None})
+                        e["vq"].setdefault(str(y), []).append(round(v - med, 1))
+                        if not e["rec"] or v > e["rec"]["v"]:
+                            e["rec"] = {"v": v, "y": y, "rd": rd, "gp": base["gp"], "s": "Q"}
+            # Clasificación con lluvia: la mejor vuelta de la mayoría fue con intermedios/lluvia
+            cq = [d["lap"].get("cmp") for d in q["drivers"] if d["lap"].get("cmp") in COMPOUNDS]
+            row["qRain"] = round(sum(1 for c in cq if c in WET_TYRES) / len(cq), 2) if cq else None
+        if r:
+            vr = [(d["vmax"], d) for d in r["drivers"] if d.get("vmax")]
+            if vr:
+                v, who = max(vr, key=lambda t: t[0])
+                row["vmaxR"], row["vmaxRwho"] = v, who.get("r")
+                for v, d in vr:
+                    if d.get("r"):
+                        e = drv.setdefault(d["r"], {"vq": {}, "rec": None})
+                        if not e["rec"] or v > e["rec"]["v"]:
+                            e["rec"] = {"v": v, "y": y, "rd": rd, "gp": base["gp"], "s": "R"}
+            fin = [d for d in r["drivers"] if d["laps"] and len(d["laps"]) >= max(len(x["laps"]) for x in r["drivers"]) - 1]
+            if fin:
+                stops = sum(len(d["st"]) - 1 for d in fin) / len(fin)
+                # En seco la regla de dos compuestos obliga a parar: 0 paradas = faltan datos de stints
+                row["stops"] = round(stops, 2) if stops >= 0.5 else None
+            laps_by_cmp = {}
+            for d in r["drivers"]:
+                for st in d["st"]:
+                    if st["cmp"] in COMPOUNDS:
+                        laps_by_cmp[st["cmp"]] = laps_by_cmp.get(st["cmp"], 0) + st["b"] - st["a"] + 1
+            tot = sum(laps_by_cmp.values())
+            if tot:
+                row["cmp"] = {k: round(v / tot * 100) for k, v in sorted(laps_by_cmp.items(), key=lambda kv: -kv[1])}
+            e = r.get("env") or {}
+            for k in ("air", "track", "trackMax", "hum", "wind", "sc", "vsc", "red"):
+                row[k] = e.get(k)
+            # Lluvia = fracción de vueltas con neumáticos de lluvia. El sensor de la pista
+            # (e["rain"]) marca lluvia en carreras secas en los primeros años, no es confiable.
+            row["rain"] = round(sum(v for k, v in laps_by_cmp.items() if k in WET_TYRES) / tot, 2) if tot else None
+            env_idx[f"{y}-{rd}"] = {**{k: e.get(k) for k in ("sc", "vsc", "red", "air", "track")}, "rain": row["rain"]}
+        circuits.setdefault(circ, []).append(row)
+
+    def share(rows, k, cond=lambda v: v > 0):
+        vals = [r[k] for r in rows if r.get(k) is not None]
+        return round(sum(1 for v in vals if cond(v)) / len(vals) * 100) if vals else None
+
+    out = {}
+    for circ, rows in circuits.items():
+        last = rows[-1]
+        rec_q = max((r for r in rows if r.get("vmaxQ")), key=lambda r: r["vmaxQ"], default=None)
+        rec_r = max((r for r in rows if r.get("vmaxR")), key=lambda r: r["vmaxR"], default=None)
+        best_ps = max((r for r in rows if r.get("poleSpeed")), key=lambda r: r["poleSpeed"], default=None)
+        cmp_tot = {}
+        for r in rows:
+            for k, v in (r.get("cmp") or {}).items():
+                cmp_tot[k] = cmp_tot.get(k, 0) + v
+        n_cmp = sum(1 for r in rows if r.get("cmp")) or 1
+        out[circ] = {
+            "n": len(rows), "first": rows[0]["y"], "last": last["y"],
+            "len": last.get("len"), "corners": last.get("corners"),
+            "fullThr": last.get("fullThr"), "brakes": last.get("brakes"), "poleSpeed": last.get("poleSpeed"),
+            "poleSpeedBest": best_ps and {"v": best_ps["poleSpeed"], "y": best_ps["y"]},
+            "vmax": rec_q and {"v": rec_q["vmaxQ"], "y": rec_q["y"], "r": rec_q["vmaxQwho"], "s": "Q"},
+            "vmaxR": rec_r and {"v": rec_r["vmaxR"], "y": rec_r["y"], "r": rec_r["vmaxRwho"], "s": "R"},
+            "pSC": share(rows, "sc"), "pVSC": share(rows, "vsc"), "pRed": share(rows, "red"),
+            "pRain": share(rows, "rain", lambda v: v >= 0.1),
+            "scAvg": avg([r.get("sc") for r in rows]),
+            "air": avg([r.get("air") for r in rows]), "track": avg([r.get("track") for r in rows]),
+            "trackMax": max((r["trackMax"] for r in rows if r.get("trackMax") is not None), default=None),
+            "hum": avg([r.get("hum") for r in rows]), "wind": avg([r.get("wind") for r in rows]),
+            "stops": avg([r.get("stops") for r in rows]),
+            "cmp": {k: round(v / n_cmp) for k, v in sorted(cmp_tot.items(), key=lambda kv: -kv[1])},
+            "years": rows,
+        }
+    drivers = {
+        ref: {
+            "vq": {y: round(sum(v) / len(v), 1) for y, v in sorted(e["vq"].items())},
+            "rec": e["rec"],
+        }
+        for ref, e in drv.items()
+    }
+    for name, obj in (("circuits.json", out), ("env.json", env_idx), ("drivers.json", drivers)):
+        with open(os.path.join(OUT_X, name), "w", encoding="utf-8") as f:
+            json.dump(obj, f, ensure_ascii=False, separators=(",", ":"))
+    return len(out), len(env_idx), len(drivers)
+
+
 def write_index():
     idx = {}
-    for name in sorted(os.listdir(OUT)):
-        if not name.endswith(".json") or name == "index.json":
-            continue
+    for name in session_files():
         y, rd, s = name[:-5].split("-")
         with open(os.path.join(OUT, name), encoding="utf-8") as f:
             d = json.load(f)
@@ -418,12 +612,19 @@ def main():
     ap.add_argument("--gp", help="filtra GPs cuyo nombre contenga este texto")
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--no-race", action="store_true", help="omite la carrera (sólo clasificación)")
+    ap.add_argument("--env", action="store_true",
+                    help="sólo agrega clima y control de carrera a los GPs ya generados (archivos chicos)")
+    ap.add_argument("--aggregate", action="store_true", help="sólo recalcula los agregados (sin red)")
     ap.add_argument("--relink", action="store_true",
                     help="sólo re-asocia códigos de piloto con sus fichas en los archivos existentes (sin descargar)")
     args = ap.parse_args()
 
     os.makedirs(OUT, exist_ok=True)
+    os.makedirs(OUT_X, exist_ok=True)
     meta, by_year = load_races()
+    if args.aggregate:
+        log("OK agregados: %d circuitos · %d carreras · %d pilotos" % aggregate())
+        return
     if args.relink:
         fixed = 0
         for name in os.listdir(OUT):
@@ -457,14 +658,24 @@ def main():
                 continue
             rd, gp, circ = m
             codes = driver_map(year, rd)
+            if args.env:
+                try:
+                    n_env = add_env(year, folder, rd, args.force)
+                    log(f"   R{rd:>2} {gp}: clima y control de carrera en {n_env} sesiones"
+                        f"  [{stats['bytes'] / 1e6:.1f} MB]")
+                except Exception as e:
+                    log(f"   R{rd:>2} {gp}: error {e}")
+                continue
             try:
                 q_res = build_quali(year, folder, rd, gp, circ, codes, args.force)
                 r_res = "omitida" if args.no_race else build_race(year, folder, rd, gp, circ, codes, args.force)
+                add_env(year, folder, rd, args.force)
             except Exception as e:  # sigue con el próximo GP
                 q_res = r_res = f"error: {e}"
             log(f"   R{rd:>2} {gp}: clasificación {q_res} · carrera {r_res}"
                 f"  [{stats['bytes'] / 1e6:.0f} MB descargados, {time.time() - t0:.0f}s]")
     n = write_index()
+    log("Agregados: %d circuitos · %d carreras · %d pilotos" % aggregate())
     size = sum(os.path.getsize(os.path.join(OUT, f)) for f in os.listdir(OUT))
     log(f"OK: {n} GPs con telemetría · {size / 1e6:.1f} MB en public/data/t · "
         f"{stats['bytes'] / 1e6:.0f} MB descargados en {stats['files']} archivos")

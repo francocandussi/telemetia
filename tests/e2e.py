@@ -55,7 +55,7 @@ def click(css):
     try:
         req("POST", f"{s}/element/{find(css)}/click", {})
     except RuntimeError as e:
-        if "scrolled into view" not in str(e) and "not interactable" not in str(e):
+        if not any(m in str(e) for m in ("scrolled into view", "not interactable", "obscures")):
             raise
         js("document.querySelector(arguments[0]).click()", css)
     time.sleep(0.6)
@@ -126,6 +126,25 @@ try:
     click(".tbtn")
     check("'Ver tabla' muestra los datos del gráfico", count(".tbl table tbody tr") > 5)
 
+    print("Fotos y datos nuevos")
+    go("/piloto/hamilton/", 3)
+    check("foto de Hamilton enlazada desde Wikimedia", "wikimedia.org" in (js("return document.querySelector('.hero img')?.src || ''")))
+    check("crédito y licencia de la foto", "CC" in js("return document.querySelector('.hero figcaption')?.innerText || ''") or "OGL" in js("return document.querySelector('.hero figcaption')?.innerText || ''"))
+    check("resumen en español de Wikipedia", "piloto" in js("return document.querySelector('.bio')?.innerText || ''"))
+    check("hitos: debut a los 22 años", "22 años" in js("return document.querySelector('.timeline')?.innerText || ''"))
+    check("circuitos favoritos, en casa, lluvia y velocidad", count(".extra .card") >= 4, count(".extra .card"))
+    check("las fotos cargan de verdad", js("const i=document.querySelector('.hero img'); return !!i && i.complete && i.naturalWidth > 0") is True)
+    go("/piloto/hawthorn/", 2)
+    check("piloto sin foto libre muestra iniciales", js("return document.querySelector('.hero .ini')?.innerText") == "MH")
+    go("/circuito/monaco/", 3)
+    check("mapa del circuito", "wikimedia.org" in js("return document.querySelector('.hero img')?.src || ''"))
+    check("ficha técnica: 19 curvas", "19" in js("return [...document.querySelectorAll('.tech .kpi')].find(k=>k.innerText.toLowerCase().includes('curvas'))?.innerText || ''"))
+    check("probabilidades de SC/VSC/roja/lluvia", count(".pcard") == 4)
+    check("tabla año por año", count(".yrs tbody tr") >= 6)
+    check("gráficos de velocidad y temperatura", count(".chart svg path.line") >= 4)
+    go("/circuito/jeddah/", 2)
+    check("Jeddah muestra el trazado, no el logo", "Logo" not in js("return document.querySelector('.hero img')?.src || ''"))
+
     print("Ficha de piloto")
     go("/piloto/fangio/")
     check("ficha de Fangio", "Fangio" in js("return document.querySelector('h1').innerText"))
@@ -139,6 +158,8 @@ try:
     click("[role=tab]:nth-child(2)")
     n2 = count(".tall tbody tr")
     check("pestañas de ediciones cambian la tabla (Monza 76 → Mónaco 72)", n1 == 76 and n2 == 72, f"{n1} → {n2}")
+    check("comparativa con datos de la era moderna", "Probabilidad de Safety Car" in js("return document.querySelector('table')?.innerText || ''"))
+    check("mapas en las tarjetas", count(".ccard img") == 3)
     js("[...document.querySelectorAll('.seg button')].find(b=>b.textContent.includes('récord')).click()")
     time.sleep(0.6)
     check("modo '% sobre el récord'", "%" in js("return document.querySelector('.grid .chart svg .grid text')?.textContent || ''"))
@@ -171,6 +192,7 @@ try:
     click(".seg button:nth-child(2)")
     time.sleep(2.5)
     check("modo carrera: estrategia de neumáticos", count(".srow:not(.axis)") >= 18, count(".srow:not(.axis)"))
+    check("franja de condiciones (clima, SC)", "Safety Car" in js("return document.querySelector('.env')?.innerText || ''"))
     click(".srow:nth-child(5) .sname")
     check("tocar un piloto lo suma al ritmo", count(".srow.on") == 4)
     go("/telemetria/?y=2022&r=20&l=2022-20-PER", 3)

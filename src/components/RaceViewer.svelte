@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import LineChart, { type Series } from './LineChart.svelte';
-  import { getMeta, getRace, readParam, writeParams, href, type Meta, type RaceData, type RaceDriver } from '../lib/data';
+  import EnvChips from './EnvChips.svelte';
+  import { getMeta, getRace, getEnvIndex, readParam, writeParams, href, type Meta, type RaceData, type RaceDriver, type Env } from '../lib/data';
   import { median } from '../lib/stats';
   import * as f from '../lib/format';
 
@@ -17,10 +18,12 @@
   let sel = $state<{ ref: string; slot: number }[]>([]);
   let clean = $state(true);
   let initialSel: string[] = [];
+  let envIdx = $state<Record<string, Env>>({});
 
   onMount(async () => {
     try {
       meta = await getMeta();
+      getEnvIndex().then((e) => (envIdx = e)).catch(() => {});
       const withLaps = meta.races.filter((r) => r[4]);
       const y = +(readParam('y')[0] ?? 0);
       const r = +(readParam('r')[0] ?? 0);
@@ -175,6 +178,7 @@
     </select>
   </label>
   {#if race}
+    <div class="envrow"><EnvChips env={envIdx[`${race.y}-${race.rd}`]} label="Carrera" /></div>
     <p class="meta">{race.cn} · {new Date(race.dt + 'T12:00:00').toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' })} · {laps} vueltas{#if race.y >= 2018} · <a href={href(`telemetria/?y=${race.y}&r=${race.rd}`)}>ver telemetría →</a>{/if}</p>
   {/if}
 </section>
@@ -255,6 +259,13 @@
   }
   .grow {
     flex: 1 1 260px;
+  }
+  .envrow {
+    order: 10;
+    flex-basis: 100%;
+  }
+  .envrow :global(.env) {
+    margin-top: 0;
   }
   .meta {
     color: var(--text-secondary);

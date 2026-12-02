@@ -83,6 +83,34 @@ def num(v, cast=int):
         return None
 
 
+def age_at(dob, when):
+    if not dob:
+        return None
+    b, w = date.fromisoformat(dob), date.fromisoformat(when)
+    return w.year - b.year - ((w.month, w.day) < (b.month, b.day))
+
+
+def firsts(events, dob):
+    """Hitos con fecha y edad: debut, primera pole, primer podio, primera y última victoria."""
+    ev = sorted(events, key=lambda e: (e[0], e[4]))
+
+    def pick(pred, last=False):
+        xs = [e for e in ev if pred(e)]
+        if not xs:
+            return None
+        e = xs[-1] if last else xs[0]
+        return {"dt": e[0], "gp": e[1], "c": e[2], "y": e[3], "rd": e[4], "age": age_at(dob, e[0])}
+
+    return {
+        "debut": pick(lambda e: e[6]),
+        "pole": pick(lambda e: e[7]),
+        "podium": pick(lambda e: e[5] is not None and e[5] <= 3),
+        "win": pick(lambda e: e[5] == 1),
+        "lastWin": pick(lambda e: e[5] == 1, last=True),
+        "last": pick(lambda e: e[6], last=True),
+    }
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--csv", help="directorio con los CSV ya descomprimidos")
@@ -233,9 +261,14 @@ def main():
     circuit_races = defaultdict(list)
     team_names = {}  # team_id -> nombre
     race_index = []
+    drv_events = defaultdict(list)  # fechas para debut, primera victoria, etc.
+    # Vacía las carpetas sin borrarlas (si se borran, `astro dev` deja de servirlas)
     for sub in ("d", "c", "r"):
-        shutil.rmtree(os.path.join(OUT, sub), ignore_errors=True)
-        os.makedirs(os.path.join(OUT, sub), exist_ok=True)
+        folder = os.path.join(OUT, sub)
+        os.makedirs(folder, exist_ok=True)
+        for name in os.listdir(folder):
+            if name.endswith(".json"):
+                os.remove(os.path.join(folder, name))
 
     for r in ordered_rounds:
         rid = r["id"]
@@ -291,6 +324,8 @@ def main():
             mates = [m for m in by_team[e["_team"]] if m is not e]
             mate = mates[0] if len(mates) == 1 else None
             mi = info[mate["id"]] if mate else {}
+            drv_events[drv].append((r["date"], r["name"], circ["reference"], year, int(r["number"]),
+                                    pos if classified else None, 0 if dns else 1, 1 if pole == drv else 0))
             drv_races[drv].append([
                 year,
                 int(r["number"]),
@@ -409,6 +444,7 @@ def main():
             # [año, ronda, circuito, equipo, grilla, pos, detalle, pts, vr, pole, largó, pts2010,
             #  ritmo%, clasif%, consistencia, vuelta1, paradaMedia, paradas, compañero, tmQ%, tmRitmo%]
             "races": races,
+            "firsts": firsts(drv_events[drv_id], dr["date_of_birth"]),
         }
         with open(os.path.join(OUT, "d", f"{ref}.json"), "w", encoding="utf-8") as f:
             json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
@@ -448,6 +484,10 @@ def main():
     with open(os.path.join(OUT, "meta.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False, separators=(",", ":"))
     log(f"OK: {len(meta_drivers)} pilotos, {len(meta_circuits)} circuitos -> {OUT}")
+    # Conserva fotos y resúmenes de Wikipedia (scripts/build_media.py) al regenerar
+    if os.path.exists(os.path.join(ROOT, "data", "media.json")):
+        import subprocess
+        subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "build_media.py"), "--apply"], check=False)
 
 
 if __name__ == "__main__":

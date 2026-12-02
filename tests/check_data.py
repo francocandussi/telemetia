@@ -46,6 +46,18 @@ for ref, (wins, titles) in known.items():
     if not d or d[7] != wins or d[10] != titles:
         problems.append(f"{ref}: se esperaban {wins} victorias y {titles} títulos, hay {d and (d[7], d[10])}")
 
+# --- Fotos y resúmenes (Wikipedia) ----------------------------------------
+top = sorted(meta["drivers"], key=lambda d: -d[7])[:40]
+sin_foto = [d[1] for d in top if not load(f"d/{d[0]}.json").get("img")]
+if len(sin_foto) > 3:
+    problems.append(f"{len(sin_foto)} de los 40 pilotos con más victorias sin foto: {sin_foto}")
+for c in meta["circuits"]:
+    img = load(f"c/{c[0]}.json").get("img") or {}
+    if "logo" in (img.get("page") or "").lower():
+        problems.append(f"circuito {c[0]}: la imagen es un logo")
+    if img and not img.get("license"):
+        problems.append(f"circuito {c[0]}: imagen sin licencia")
+
 # --- Telemetría -----------------------------------------------------------
 no_tel = alt = laps = 0
 idx_path = os.path.join(D, "t", "index.json")

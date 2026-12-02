@@ -11,7 +11,8 @@
     "telemetry": "python3 scripts/build_telemetry.py",
     "test:data": "python3 tests/check_data.py",
     "test:e2e": "python3 tests/e2e.py",
-    "test": "npm run build && npm run test:data"
+    "test": "npm run build && npm run test:data",
+    "media": "python3 scripts/build_media.py"
   },
   "dependencies": {
     "@astrojs/svelte": "^9.1.6",

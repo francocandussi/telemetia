@@ -1,6 +1,8 @@
 ---
 import Base from '../../layouts/Base.astro';
-import { loadMeta, loadCircuit } from '../../lib/server';
+import Photo from '../../components/Photo.svelte';
+import CircuitModernCharts from '../../components/CircuitModernCharts.svelte';
+import { loadMeta, loadCircuit, loadCircuitsModern } from '../../lib/server';
 import { circuitStats } from '../../lib/stats';
 import { href } from '../../lib/data';
 import * as f from '../../lib/format';
@@ -15,20 +17,36 @@ const st = circuitStats(c);
 const names = new Map(meta.drivers.map((x) => [x[0], x[1]]));
 const dn = (r: string | null) => (r ? (names.get(r) ?? r) : '—');
 const races = [...c.races].reverse();
+const m = loadCircuitsModern()[ref];
+const CMP: Record<string, string> = {
+  SOFT: 'Blando', MEDIUM: 'Medio', HARD: 'Duro', INTERMEDIATE: 'Intermedio', WET: 'Lluvia',
+  HYPERSOFT: 'Hiperblando', ULTRASOFT: 'Ultrablando', SUPERSOFT: 'Superblando', SUPERHARD: 'Superduro',
+};
+const pctTxt = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `${v} %`);
+const deg = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `${f.dec1(v)} °C`);
+const span = m ? (m.first === m.last ? `${m.first}` : `${m.first}–${m.last}`) : '';
+const chance = (v: number | null) => (v === null ? '' : v >= 60 ? 'alta' : v >= 30 ? 'media' : 'baja');
 ---
 
 <Base title={c.name} description={`${c.name} (${c.loc}, ${c.country}): ${st.races} Grandes Premios de F1 desde ${st.first}. Ganadores, récords y evolución de los tiempos.`} active="circuitos">
   <div class="wrap">
     <section class="hero">
-      <div>
-        <p class="eyebrow">{f.flag(c.cc)} {c.loc}, {c.country}</p>
+      <div class="hero-text">
+        <p class="eyebrow">{f.flag(c.cc)} {c.loc}, {f.country(c.cc) || c.country}</p>
         <h1>{c.name}</h1>
         <p class="lead">{st.races} Grandes Premios entre {st.first} y {st.last}.</p>
+        {c.es?.text && (
+          <p class="bio">
+            {c.es.text} <a href={c.es.url} rel="noopener">Seguir leyendo en Wikipedia</a>
+            <span class="src">Texto: Wikipedia en español, CC BY-SA 4.0.</span>
+          </p>
+        )}
+        <div class="actions">
+          <a class="btn primary" href={href(`circuitos/?c=${ref}`)}>Comparar con otros circuitos</a>
+          {(c.es?.url || c.wiki) && <a class="btn" href={c.es?.url ?? c.wiki} rel="noopener">Wikipedia</a>}
+        </div>
       </div>
-      <div class="actions">
-        <a class="btn primary" href={href(`circuitos/?c=${ref}`)}>Comparar con otros circuitos</a>
-        {c.wiki && <a class="btn" href={c.wiki} rel="noopener">Wikipedia</a>}
-      </div>
+      {c.img && <Photo img={c.img} name={c.name} kind="c" size="lg" caption eager />}
     </section>
 
     <div class="kpis">
@@ -39,6 +57,104 @@ const races = [...c.races].reverse();
       <div class="kpi"><b>{st.lapRecord ? f.lap(st.lapRecord.ms) : '—'}</b><span>récord en carrera {st.lapRecord ? `(${st.lapRecord.y})` : ''}</span></div>
     </div>
 
+    {m && (
+      <>
+        <h2 class="section-title">Ficha técnica</h2>
+        <div class="kpis tech">
+          <div class="kpi"><b>{m.len ? f.dec2(m.len / 1000) : '—'}</b><span>km por vuelta</span></div>
+          <div class="kpi"><b>{m.corners ?? '—'}</b><span>curvas</span></div>
+          <div class="kpi"><b>{c.alt !== null ? f.int(c.alt) : '—'}</b><span>m de altitud</span></div>
+          <div class="kpi"><b>{m.vmax ? f.int(m.vmax.v) : '—'}</b><span>km/h punta récord{m.vmax ? ` (${m.vmax.y})` : ''}</span></div>
+          <div class="kpi"><b>{m.poleSpeed ? f.int(m.poleSpeed) : '—'}</b><span>km/h media de la pole {m.last}</span></div>
+          <div class="kpi"><b>{m.fullThr ? `${f.int(m.fullThr)} %` : '—'}</b><span>de la vuelta a fondo</span></div>
+          <div class="kpi"><b>{m.brakes ?? '—'}</b><span>frenadas por vuelta</span></div>
+        </div>
+        {m.vmax?.r && (
+          <p class="note">
+            Récord de velocidad punta: {f.int(m.vmax.v)} km/h por <a href={href(`piloto/${m.vmax.r}/`)}>{dn(m.vmax.r)}</a> en la clasificación {m.vmax.y}.
+            {m.vmaxR && <> En carrera: {f.int(m.vmaxR.v)} km/h{m.vmaxR.r ? <> por <a href={href(`piloto/${m.vmaxR.r}/`)}>{dn(m.vmaxR.r)}</a></> : ''} ({m.vmaxR.y}).</>}
+            Velocidad media y frenadas medidas sobre la vuelta de pole.
+          </p>
+        )}
+
+        <h2 class="section-title">Qué esperar en carrera <span class="muted small">· {m.n} carreras, {span}</span></h2>
+        <div class="expect">
+          <div class="prob">
+            {[
+              ['Safety Car', m.pSC, m.scAvg !== null ? `${f.dec1(m.scAvg)} por carrera en promedio` : ''],
+              ['Virtual Safety Car', m.pVSC, ''],
+              ['Bandera roja', m.pRed, ''],
+              ['Lluvia', m.pRain, 'llovió durante al menos el 10 % de la carrera'],
+            ].map(([label, v, sub]) => (
+              <div class="pcard">
+                <div class="ring" style={`--p:${(v as number | null) ?? 0}`} role="img" aria-label={`${label}: ${pctTxt(v as number | null)} de las carreras`}>
+                  <span>{pctTxt(v as number | null)}</span>
+                </div>
+                <div>
+                  <b>{label}</b>
+                  <span class="muted">probabilidad {chance(v as number | null)}{sub ? ` · ${sub}` : ''}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div class="card wx">
+            <h3>Clima y estrategia</h3>
+            <dl>
+              <dt>Temperatura del aire</dt><dd>{deg(m.air)}</dd>
+              <dt>Temperatura de la pista</dt><dd>{deg(m.track)} <span class="muted">· máx. {deg(m.trackMax)}</span></dd>
+              <dt>Humedad</dt><dd>{m.hum !== null ? `${f.int(m.hum)} %` : '—'}</dd>
+              <dt>Viento</dt><dd>{m.wind !== null ? `${f.dec1(m.wind * 3.6)} km/h` : '—'}</dd>
+              <dt>Paradas por piloto</dt><dd>{m.stops !== null ? f.dec1(m.stops) : '—'}</dd>
+            </dl>
+            {Object.keys(m.cmp).length > 0 && (
+              <>
+                <p class="mlabel">Neumáticos usados (% de vueltas)</p>
+                <div class="cmpbar" role="img" aria-label={Object.entries(m.cmp).map(([k, v]) => `${CMP[k] ?? k} ${v}%`).join(', ')}>
+                  {Object.entries(m.cmp).filter(([, v]) => v > 0).map(([k, v]) => (
+                    <span data-c={k} style={`flex:${v}`} title={`${CMP[k] ?? k}: ${v} %`}>{v >= 9 ? `${CMP[k] ?? k} ${v}%` : ''}</span>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+
+        <CircuitModernCharts client:visible years={m.years} />
+
+        <section class="card yrs">
+          <header><h3>Año por año</h3><p>clima, incidentes y velocidad</p></header>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Año</th><th class="n">Aire</th><th class="n">Pista</th><th class="n">Lluvia</th><th class="n">SC</th><th class="n">VSC</th>
+                  <th class="n">Roja</th><th class="n">Paradas</th><th class="n">Punta</th><th class="n">Media pole</th><th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...m.years].reverse().map((y) => (
+                  <tr>
+                    <td class="num">{y.y}</td>
+                    <td class="n">{deg(y.air)}</td>
+                    <td class="n">{deg(y.track)}</td>
+                    <td class="n">{y.rain != null ? (y.rain >= 0.1 ? `🌧 ${f.int(y.rain * 100)} %` : 'seco') : '—'}</td>
+                    <td class="n">{y.sc ?? '—'}</td>
+                    <td class="n">{y.vsc ?? '—'}</td>
+                    <td class="n">{y.red ?? '—'}</td>
+                    <td class="n">{y.stops != null ? f.dec1(y.stops) : '—'}</td>
+                    <td class="n">{y.vmaxQ ? `${f.int(y.vmaxQ)} km/h` : '—'}</td>
+                    <td class="n">{y.poleSpeed ? `${f.int(y.poleSpeed)} km/h` : '—'}</td>
+                    <td><a class="lk" href={href(`telemetria/?y=${y.y}&r=${y.rd}`)}>telemetría</a></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </>
+    )}
+
+    <h2 class="section-title">Historia</h2>
     <div class="grid grid-2 tops">
       <section class="card">
         <h3>Más victorias · pilotos</h3>
@@ -83,13 +199,143 @@ const races = [...c.races].reverse();
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
-    align-items: end;
-    gap: 1.5rem;
+    align-items: flex-start;
+    gap: 1.75rem;
     margin-bottom: 1.5rem;
   }
-  .hero > div:first-child {
+  .hero-text {
+    flex: 1 1 420px;
     display: grid;
-    gap: 0.5rem;
+    gap: 0.6rem;
+    align-content: start;
+  }
+  .bio {
+    color: var(--text-secondary);
+    max-width: 75ch;
+    font-size: 0.95rem;
+  }
+  .bio a {
+    color: var(--text-primary);
+  }
+  .bio .src {
+    display: block;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    margin-top: 0.25rem;
+  }
+  .small {
+    font-size: 0.85rem;
+    font-weight: 500;
+  }
+  .tech {
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  }
+  .note a {
+    color: var(--text-secondary);
+  }
+  .expect {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(280px, 1fr);
+    gap: 1rem;
+    margin-bottom: 1rem;
+  }
+  @media (max-width: 860px) {
+    .expect {
+      grid-template-columns: 1fr;
+    }
+  }
+  .prob {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 0.75rem;
+  }
+  .pcard {
+    display: flex;
+    gap: 0.9rem;
+    align-items: center;
+    background: var(--surface-1);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 0.9rem 1rem;
+  }
+  .pcard b {
+    display: block;
+    font-size: 1rem;
+  }
+  .pcard .muted {
+    font-size: 0.78rem;
+  }
+  .ring {
+    --p: 0;
+    flex: none;
+    width: 72px;
+    height: 72px;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, var(--surface-1) 78%, transparent 80%),
+      conic-gradient(var(--s1) calc(var(--p) * 1%), var(--surface-3) 0);
+    display: grid;
+    place-items: center;
+  }
+  .ring span {
+    font-weight: 800;
+    font-size: 0.95rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .wx h3 {
+    margin-bottom: 0.4rem;
+  }
+  .wx dl {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.45rem 1rem;
+    margin: 0.4rem 0 0;
+    font-size: 0.9rem;
+  }
+  .wx dt {
+    color: var(--text-secondary);
+  }
+  .wx dd {
+    margin: 0;
+    font-weight: 700;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .mlabel {
+    margin: 1rem 0 0.35rem;
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-muted);
+    font-weight: 700;
+  }
+  .cmpbar {
+    display: flex;
+    gap: 2px;
+    height: 24px;
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .cmpbar span {
+    display: grid;
+    place-items: center;
+    font-size: 0.68rem;
+    font-weight: 800;
+    color: #111;
+    background: var(--cmp, #888);
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  [data-c='SOFT'], [data-c='SUPERSOFT'], [data-c='ULTRASOFT'], [data-c='HYPERSOFT'] { --cmp: #e8343e; }
+  [data-c='MEDIUM'] { --cmp: #f2c230; }
+  [data-c='HARD'], [data-c='SUPERHARD'] { --cmp: #e9e8e4; }
+  [data-c='INTERMEDIATE'] { --cmp: #3fae49; }
+  [data-c='WET'] { --cmp: #2d7fd0; }
+  .yrs {
+    margin-top: 1rem;
+  }
+  .lk {
+    color: var(--text-muted);
+    font-size: 0.8rem;
   }
   .actions {
     display: flex;

@@ -2,7 +2,8 @@
   import { onMount } from 'svelte';
   import LineChart, { type Series } from './LineChart.svelte';
   import Picker from './Picker.svelte';
-  import { getMeta, getCircuit, readParam, writeParams, href, type Meta, type Circuit } from '../lib/data';
+  import Photo from './Photo.svelte';
+  import { getMeta, getCircuit, getCircuitsModern, readParam, writeParams, href, type Meta, type Circuit, type CircuitModern } from '../lib/data';
   import { circuitStats } from '../lib/stats';
   import * as f from '../lib/format';
 
@@ -15,10 +16,12 @@
   let error = $state('');
   let mode = $state<'abs' | 'rel'>('abs');
   let tab = $state<string | null>(null);
+  let modern = $state<Record<string, CircuitModern>>({});
 
   onMount(async () => {
     try {
       meta = await getMeta();
+      getCircuitsModern().then((m) => (modern = m)).catch(() => {});
       const init = readParam('c');
       for (const r of (init.length ? init : ['monza', 'monaco', 'spa']).slice(0, MAX)) add(r);
     } catch (e) {
@@ -98,6 +101,25 @@
   const lapFmt = (v: number) => (mode === 'abs' ? f.lap(v * 1000) : `+${f.dec2(v)} %`);
   const lapTick = (v: number) => (mode === 'abs' ? f.lap(v * 1000).replace(/,\d+$/, '') : `+${f.dec1(v)} %`);
 
+  const deg = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `${f.dec1(v)} °C`);
+  const pc = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `${v} %`);
+  const M = (x: (typeof circs)[number]) => modern[x.ref];
+  const modernRows: { label: string; get: (x: (typeof circs)[number]) => string }[] = [
+    { label: 'Longitud', get: (x) => (M(x)?.len ? `${f.dec2(M(x)!.len! / 1000)} km` : '—') },
+    { label: 'Curvas', get: (x) => String(M(x)?.corners ?? '—') },
+    { label: 'Altitud', get: (x) => (x.c.alt !== null ? `${f.int(x.c.alt)} m` : '—') },
+    { label: 'Velocidad punta récord', get: (x) => (M(x)?.vmax ? `${f.int(M(x)!.vmax!.v)} km/h (${M(x)!.vmax!.y})` : '—') },
+    { label: 'Velocidad media de la pole', get: (x) => (M(x)?.poleSpeed ? `${f.int(M(x)!.poleSpeed)} km/h` : '—') },
+    { label: '% de la vuelta a fondo', get: (x) => (M(x)?.fullThr ? `${f.int(M(x)!.fullThr)} %` : '—') },
+    { label: 'Frenadas por vuelta', get: (x) => String(M(x)?.brakes ?? '—') },
+    { label: 'Probabilidad de Safety Car', get: (x) => pc(M(x)?.pSC) },
+    { label: 'Probabilidad de VSC', get: (x) => pc(M(x)?.pVSC) },
+    { label: 'Probabilidad de bandera roja', get: (x) => pc(M(x)?.pRed) },
+    { label: 'Carreras con lluvia', get: (x) => pc(M(x)?.pRain) },
+    { label: 'Temperatura de pista (media)', get: (x) => deg(M(x)?.track) },
+    { label: 'Temperatura del aire (media)', get: (x) => deg(M(x)?.air) },
+    { label: 'Paradas por piloto', get: (x) => (M(x)?.stops != null ? f.dec1(M(x)!.stops) : '—') },
+  ];
   const rows: { label: string; get: (x: (typeof circs)[number]) => string }[] = [
     { label: 'Grandes Premios', get: (x) => f.int(x.st.races) },
     { label: 'Primera / última edición', get: (x) => `${x.st.first} / ${x.st.last}` },
@@ -133,6 +155,7 @@
   <div class="cards fade-in">
     {#each circs as x (x.ref)}
       <article class="ccard" style:--c={x.color}>
+        <Photo img={x.c.img} name={x.c.name} kind="c" size="md" />
         <p class="eyebrow">{f.flag(x.c.cc)} {x.c.loc}, {x.c.country}</p>
         <h3><a href={href(`circuito/${x.ref}/`)}>{x.c.name}</a></h3>
         <div class="mini">
@@ -155,6 +178,7 @@
           </tr>
         </thead>
         <tbody>
+          <tr class="grp"><th colspan={circs.length + 1} scope="colgroup">Historia</th></tr>
           {#each rows as r (r.label)}
             <tr>
               <td>{r.label}</td>
@@ -162,6 +186,17 @@
             </tr>
           {/each}
         </tbody>
+        {#if Object.keys(modern).length}
+          <tbody>
+            <tr class="grp"><th colspan={circs.length + 1} scope="colgroup">Era moderna <span>· velocidad, incidentes y clima desde 2018</span></th></tr>
+            {#each modernRows as r (r.label)}
+              <tr>
+                <td>{r.label}</td>
+                {#each circs as x (x.ref)}<td class="num">{r.get(x)}</td>{/each}
+              </tr>
+            {/each}
+          </tbody>
+        {/if}
       </table>
     </div>
   </section>
@@ -267,6 +302,21 @@
   .ccard h3 {
     font-size: 1.05rem;
     margin: 0.15rem 0 0.7rem;
+  }
+  .ccard :global(.ph) {
+    margin-bottom: 0.8rem;
+  }
+  .grp th {
+    padding-top: 1.1rem;
+    color: var(--text-primary);
+    font-size: 0.75rem;
+    position: static;
+  }
+  .grp th span {
+    color: var(--text-muted);
+    text-transform: none;
+    letter-spacing: 0;
+    font-weight: 500;
   }
   .ccard h3 a {
     text-decoration: none;

@@ -38,6 +38,16 @@ export interface Season {
   done: boolean;
 }
 
+/** Foto de Wikimedia Commons (enlazada, no descargada) con su atribución */
+export interface Img {
+  src: string; w: number; h: number;
+  license: string; licenseUrl?: string | null; author?: string; page?: string;
+}
+/** Resumen del artículo en la Wikipedia en español */
+export interface WikiEs { title: string; url: string; text?: string | null }
+
+export interface Milestone { dt: string; gp: string; c: string; y: number; rd: number; age: number | null }
+
 export interface Driver {
   ref: string;
   name: string;
@@ -50,6 +60,9 @@ export interface Driver {
   teams: Record<string, string>;
   seasons: Season[];
   races: RaceRow[];
+  firsts?: Partial<Record<'debut' | 'pole' | 'podium' | 'win' | 'lastWin' | 'last', Milestone | null>>;
+  img?: Img | null;
+  es?: WikiEs | null;
 }
 
 export interface CircuitRace {
@@ -63,6 +76,8 @@ export interface Circuit {
   ref: string; name: string; loc: string; country: string; cc: string;
   lat: number; lon: number; alt: number | null; wiki: string;
   races: CircuitRace[];
+  img?: Img | null;
+  es?: WikiEs | null;
 }
 
 export interface RaceDriver {
@@ -149,6 +164,7 @@ export interface TelSession {
   track: { x: (number | null)[]; y: (number | null)[] };
   corners: { n: number; x: number; y: number }[];
   drivers: TelDriver[];
+  env?: Env | null;
 }
 
 export interface RaceTelDriver {
@@ -160,8 +176,46 @@ export interface RaceTelDriver {
   pos: number | null;
 }
 
-export interface RaceTel { y: number; rd: number; gp: string; c: string; s: 'R'; drivers: RaceTelDriver[] }
+export interface RaceTel { y: number; rd: number; gp: string; c: string; s: 'R'; drivers: RaceTelDriver[]; env?: Env | null }
 
 export const getTelIndex = () => getJSON<TelIndexItem[]>('data/t/index.json');
 export const getTelQ = (y: number, rd: number) => getJSON<TelSession>(`data/t/${y}-${rd}-Q.json`);
 export const getTelR = (y: number, rd: number) => getJSON<RaceTel>(`data/t/${y}-${rd}-R.json`);
+
+// ---------------------------------------------------------------------------
+// Agregados de la era moderna (scripts/build_telemetry.py -> public/data/x)
+
+export interface Env {
+  air?: number | null; track?: number | null; trackMax?: number | null; hum?: number | null;
+  wind?: number | null; rain?: number | null; sc?: number; vsc?: number; red?: number; scLaps?: number[];
+}
+
+export interface CircuitYear {
+  y: number; rd: number; len?: number; poleSpeed?: number; fullThr?: number | null; brakes?: number; corners?: number | null;
+  vmaxQ?: number; vmaxQwho?: string | null; vmaxR?: number; vmaxRwho?: string | null; qRain?: number | null;
+  stops?: number; cmp?: Record<string, number>;
+  air?: number | null; track?: number | null; trackMax?: number | null; hum?: number | null; wind?: number | null;
+  rain?: number | null; sc?: number | null; vsc?: number | null; red?: number | null;
+}
+
+export interface CircuitModern {
+  n: number; first: number; last: number; len?: number; corners?: number | null;
+  fullThr?: number | null; brakes?: number; poleSpeed?: number;
+  poleSpeedBest?: { v: number; y: number } | null;
+  vmax?: { v: number; y: number; r: string | null; s: 'Q' } | null;
+  vmaxR?: { v: number; y: number; r: string | null; s: 'R' } | null;
+  pSC: number | null; pVSC: number | null; pRed: number | null; pRain: number | null; scAvg: number | null;
+  air: number | null; track: number | null; trackMax: number | null; hum: number | null; wind: number | null;
+  stops: number | null; cmp: Record<string, number>;
+  years: CircuitYear[];
+}
+
+export interface DriverSpeed {
+  /** km/h por encima (+) o debajo (−) de la mediana de la grilla en la trampa de velocidad, por temporada */
+  vq: Record<string, number>;
+  rec: { v: number; y: number; rd: number; gp: string; s: 'Q' | 'R' } | null;
+}
+
+export const getCircuitsModern = () => getJSON<Record<string, CircuitModern>>('data/x/circuits.json');
+export const getEnvIndex = () => getJSON<Record<string, Env>>('data/x/env.json');
+export const getDriverSpeed = () => getJSON<Record<string, DriverSpeed>>('data/x/drivers.json');

@@ -1,6 +1,7 @@
 ---
 import Base from '../../layouts/Base.astro';
-import { loadMeta, loadDriver } from '../../lib/server';
+import Photo from '../../components/Photo.svelte';
+import { loadMeta, loadDriver, loadEnv, loadDriverSpeed } from '../../lib/server';
 import { careerStats, seasonSeries } from '../../lib/stats';
 import { href, R } from '../../lib/data';
 import * as f from '../../lib/format';
@@ -24,6 +25,80 @@ const mates = new Map<string, number>();
 for (const r of d.races) if (r[R.mate]) mates.set(r[R.mate] as string, (mates.get(r[R.mate] as string) ?? 0) + 1);
 const topMates = [...mates.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
 const names = new Map(meta.drivers.map((x) => [x[0], x[1]]));
+const env = loadEnv();
+const speed = loadDriverSpeed()[ref];
+const lastSeason = Math.max(...meta.seasons);
+const active = last >= lastSeason - 1;
+const longDate = (dt: string) => new Date(dt + 'T12:00:00').toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' });
+const circCC = new Map(meta.circuits.map((c) => [c[0], c[4]]));
+const started = d.races.filter((r) => r[R.started]);
+
+// Circuitos favoritos: más victorias, después podios y mejor promedio
+type Agg = { c: string; n: number; w: number; p: number; best: number | null; fin: number[] };
+const byC = new Map<string, Agg>();
+for (const r of started) {
+  const a = byC.get(r[R.circuit]) ?? { c: r[R.circuit], n: 0, w: 0, p: 0, best: null, fin: [] };
+  a.n++;
+  const pos = r[R.pos];
+  if (pos !== null) {
+    a.fin.push(pos);
+    if (pos === 1) a.w++;
+    if (pos <= 3) a.p++;
+    if (a.best === null || pos < a.best) a.best = pos;
+  }
+  byC.set(r[R.circuit], a);
+}
+const avgFin = (a: Agg) => (a.fin.length ? a.fin.reduce((x, y) => x + y, 0) / a.fin.length : 99);
+const favs = [...byC.values()].filter((a) => a.n >= 2).sort((a, b) => b.w - a.w || b.p - a.p || avgFin(a) - avgFin(b)).slice(0, 6);
+
+// En casa: GPs en circuitos de su país
+const home = started.filter((r) => d.cc && circCC.get(r[R.circuit]) === d.cc);
+const homeFin = home.map((r) => r[R.pos]).filter((p): p is number => p !== null);
+const homeStats = home.length
+  ? {
+      n: home.length,
+      w: homeFin.filter((p) => p === 1).length,
+      p: homeFin.filter((p) => p <= 3).length,
+      best: homeFin.length ? Math.min(...homeFin) : null,
+      avg: homeFin.length ? homeFin.reduce((a, b) => a + b, 0) / homeFin.length : null,
+    }
+  : null;
+
+// Lluvia vs. seco (2018+, según el clima registrado en la carrera)
+function wetDry(wet: boolean) {
+  const rows = started.filter((r) => {
+    const e = env[`${r[R.year]}-${r[R.round]}`];
+    return e && e.rain != null && (e.rain >= 0.1) === wet;
+  });
+  if (!rows.length) return null;
+  const fin = rows.map((r) => r[R.pos]).filter((p): p is number => p !== null);
+  return {
+    n: rows.length,
+    avg: fin.length ? fin.reduce((a, b) => a + b, 0) / fin.length : null,
+    podPct: (fin.filter((p) => p <= 3).length / rows.length) * 100,
+    pts: rows.reduce((a, r) => a + r[R.modern], 0) / rows.length,
+    dnf: ((rows.length - fin.length) / rows.length) * 100,
+  };
+}
+const wet = wetDry(true);
+const dry = wetDry(false);
+
+const F = d.firsts ?? {};
+const milestones = (
+  [
+    ['Debut', F.debut],
+    ['Primera pole', F.pole],
+    ['Primer podio', F.podium],
+    ['Primera victoria', F.win],
+    ['Última victoria', F.win && F.lastWin && F.lastWin.dt !== F.win.dt ? F.lastWin : null],
+    ['Última carrera', !active ? F.last : null],
+  ] as const
+).filter((m) => m[1]);
+const ageNow = d.dob && active ? Math.floor((Date.now() - new Date(d.dob).getTime()) / 3.15576e10) : null;
+const raceLink = (m: { y: number; rd: number; c: string }) => (m.y >= 1996 ? href(`carrera/?y=${m.y}&r=${m.rd}&p=${ref}`) : href(`circuito/${m.c}/`));
+const vqYears = speed ? Object.entries(speed.vq) : [];
+const vqMax = vqYears.length ? Math.max(...vqYears.map(([, v]) => Math.abs(v)), 1) : 1;
+
 const kpis = [
   ['Títulos', s.titles],
   ['Victorias', s.wins],
@@ -37,16 +112,23 @@ const kpis = [
 <Base title={d.name} description={`${d.name}: ${s.titles} títulos, ${s.wins} victorias y ${s.poles} poles en Fórmula 1 (${first}–${last}). Estadísticas, ritmo y comparación histórica.`} active="pilotos">
   <div class="wrap">
     <section class="hero">
-      <div>
+      <Photo img={d.img} name={d.name} kind="d" size="lg" caption eager />
+      <div class="hero-text">
         <p class="eyebrow">{f.flag(d.cc)} {f.country(d.cc)}{d.num ? ` · #${d.num}` : ''}{d.dob ? ` · nacido el ${new Date(d.dob + 'T12:00:00').toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' })}` : ''}</p>
         <h1>{d.name}{d.code && <span class="code">{d.code}</span>}</h1>
         <p class="lead">
           {first === last ? `Temporada ${first}` : `${first}–${last}`} · {s.seasons} {s.seasons === 1 ? 'temporada' : 'temporadas'} · {Object.values(d.teams).slice(0, 6).join(', ')}{Object.keys(d.teams).length > 6 ? '…' : ''}
         </p>
-      </div>
-      <div class="actions">
-        <a class="btn primary" href={href(`pilotos/?p=${ref}`)}>Comparar con otros pilotos</a>
-        {d.wiki && <a class="btn" href={d.wiki} rel="noopener">Wikipedia</a>}
+        {d.es?.text && (
+          <p class="bio">
+            {d.es.text} <a href={d.es.url} rel="noopener">Seguir leyendo en Wikipedia</a>
+            <span class="src">Texto: Wikipedia en español, CC BY-SA 4.0.</span>
+          </p>
+        )}
+        <div class="actions">
+          <a class="btn primary" href={href(`pilotos/?p=${ref}`)}>Comparar con otros pilotos</a>
+          {(d.es?.url || d.wiki) && <a class="btn" href={d.es?.url ?? d.wiki} rel="noopener">Wikipedia</a>}
+        </div>
       </div>
     </section>
 
@@ -82,6 +164,93 @@ const kpis = [
           <dt>Compañeros frecuentes</dt><dd class="small">{topMates.length ? topMates.map(([m, n]) => `${names.get(m) ?? m} (${n})`).join(', ') : '—'}</dd>
         </dl>
       </section>
+    </div>
+
+    {milestones.length > 0 && (
+      <>
+        <h2 class="section-title">Hitos{ageNow !== null && <span class="muted small"> · hoy tiene {ageNow} años</span>}</h2>
+        <ol class="timeline">
+          {milestones.map(([label, m]) => (
+            <li>
+              <span class="tl-label">{label}</span>
+              <b>{m!.age !== null ? `${m!.age} años` : m!.y}</b>
+              <a href={raceLink(m!)}>{m!.gp}</a>
+              <span class="muted">{longDate(m!.dt)}</span>
+            </li>
+          ))}
+        </ol>
+      </>
+    )}
+
+    <div class="grid grid-2 extra">
+      {favs.length > 0 && (
+        <section class="card">
+          <header><h3>Circuitos favoritos</h3><p>más victorias y podios</p></header>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Circuito</th><th class="n">Carreras</th><th class="n">Victorias</th><th class="n">Podios</th><th class="n">Mejor</th><th class="n">Prom.</th></tr></thead>
+              <tbody>
+                {favs.map((a) => (
+                  <tr>
+                    <td><a href={href(`circuito/${a.c}/`)}>{circuitName.get(a.c) ?? a.c}</a></td>
+                    <td class="n">{a.n}</td>
+                    <td class="n">{a.w || '—'}</td>
+                    <td class="n">{a.p || '—'}</td>
+                    <td class="n">{a.best ? `${a.best}º` : '—'}</td>
+                    <td class="n">{a.fin.length ? f.dec1(avgFin(a)) : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+      <div class="stack">
+        {homeStats && (
+          <section class="card">
+            <header><h3>{f.flag(d.cc)} En casa</h3><p>GPs en {f.country(d.cc)}</p></header>
+            <div class="mini4">
+              <div><b>{homeStats.n}</b><span>carreras</span></div>
+              <div><b>{homeStats.w}</b><span>victorias</span></div>
+              <div><b>{homeStats.p}</b><span>podios</span></div>
+              <div><b>{homeStats.best ? `${homeStats.best}º` : '—'}</b><span>mejor</span></div>
+            </div>
+          </section>
+        )}
+        {wet && dry && (
+          <section class="card">
+            <header><h3>🌧 Con lluvia vs. en seco</h3><p>{wet.n} carreras con lluvia · 2018+</p></header>
+            <table class="wd">
+              <thead><tr><th></th><th class="n">Lluvia</th><th class="n">Seco</th></tr></thead>
+              <tbody>
+                <tr><td>Posición media de llegada</td><td class="n" class:list={[{ best: (wet.avg ?? 99) < (dry.avg ?? 99) }]}>{f.dec1(wet.avg)}</td><td class="n" class:list={[{ best: (dry.avg ?? 99) < (wet.avg ?? 99) }]}>{f.dec1(dry.avg)}</td></tr>
+                <tr><td>% de podios</td><td class="n" class:list={[{ best: wet.podPct > dry.podPct }]}>{f.pct(wet.podPct)}</td><td class="n" class:list={[{ best: dry.podPct > wet.podPct }]}>{f.pct(dry.podPct)}</td></tr>
+                <tr><td>Puntos por carrera (2010+)</td><td class="n" class:list={[{ best: wet.pts > dry.pts }]}>{f.dec2(wet.pts)}</td><td class="n" class:list={[{ best: dry.pts > wet.pts }]}>{f.dec2(dry.pts)}</td></tr>
+                <tr><td>% de abandonos</td><td class="n">{f.pct(wet.dnf)}</td><td class="n">{f.pct(dry.dnf)}</td></tr>
+              </tbody>
+            </table>
+            {wet.n < 5 && <p class="note">Pocas carreras con lluvia: tomalo como referencia.</p>}
+          </section>
+        )}
+        {speed && (
+          <section class="card">
+            <header><h3>Velocidad punta</h3><p>trampa de velocidad · 2018+</p></header>
+            {speed.rec && (
+              <p class="rec"><b>{f.int(speed.rec.v)} km/h</b> máxima registrada · {speed.rec.gp} {speed.rec.y} ({speed.rec.s === 'Q' ? 'clasificación' : 'carrera'})</p>
+            )}
+            <ul class="vq" aria-label="Velocidad punta en clasificación respecto de la mediana de la grilla, por temporada">
+              {vqYears.map(([y, v]) => (
+                <li>
+                  <span class="num">{y}</span>
+                  <span class="vbar"><span style={`--w:${(Math.abs(v) / vqMax) * 50}%`} class:list={[v >= 0 ? 'pos' : 'neg']}></span></span>
+                  <b class="num">{v > 0 ? '+' : ''}{f.dec1(v)} km/h</b>
+                </li>
+              ))}
+            </ul>
+            <p class="note">Diferencia con la mediana de la grilla en clasificación. Depende mucho del auto y del ajuste aerodinámico.</p>
+          </section>
+        )}
+      </div>
     </div>
 
     <h2 class="section-title">Temporada por temporada</h2>
@@ -141,14 +310,154 @@ const kpis = [
   .hero {
     display: flex;
     flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: end;
-    gap: 1.5rem;
-    margin-bottom: 1.5rem;
+    align-items: flex-start;
+    gap: 1.75rem;
+    margin-bottom: 1.75rem;
   }
-  .hero > div:first-child {
+  .hero-text {
+    flex: 1 1 420px;
     display: grid;
+    gap: 0.6rem;
+    align-content: start;
+  }
+  .bio {
+    color: var(--text-secondary);
+    max-width: 75ch;
+    font-size: 0.95rem;
+  }
+  .bio a {
+    color: var(--text-primary);
+  }
+  .bio .src {
+    display: block;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    margin-top: 0.25rem;
+  }
+  .small {
+    font-size: 0.85rem;
+    font-weight: 500;
+  }
+  .timeline {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 0.75rem;
+  }
+  .timeline li {
+    background: var(--surface-1);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    padding: 0.8rem 1rem;
+    display: grid;
+    gap: 0.15rem;
+    position: relative;
+  }
+  .timeline li::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0.9rem;
+    bottom: 0.9rem;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: var(--accent);
+  }
+  .tl-label {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-muted);
+    font-weight: 700;
+  }
+  .timeline b {
+    font-size: 1.35rem;
+    letter-spacing: -0.02em;
+  }
+  .timeline a {
+    text-decoration: none;
+    font-size: 0.88rem;
+  }
+  .timeline a:hover {
+    text-decoration: underline;
+  }
+  .timeline .muted {
+    font-size: 0.78rem;
+  }
+  .extra {
+    margin-top: 1.5rem;
+    align-items: start;
+  }
+  .extra td a {
+    text-decoration: none;
+  }
+  .mini4 {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
     gap: 0.5rem;
+  }
+  .mini4 b {
+    display: block;
+    font-size: 1.5rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+  .mini4 span {
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  .wd td.best {
+    font-weight: 800;
+  }
+  .rec {
+    margin-bottom: 0.6rem;
+    color: var(--text-secondary);
+  }
+  .rec b {
+    color: var(--text-primary);
+    font-size: 1.3rem;
+  }
+  .vq {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 4px;
+    font-size: 0.82rem;
+  }
+  .vq li {
+    display: grid;
+    grid-template-columns: 3rem 1fr 6.5rem;
+    gap: 0.5rem;
+    align-items: center;
+  }
+  .vq b {
+    text-align: right;
+  }
+  .vbar {
+    position: relative;
+    height: 10px;
+    background: linear-gradient(var(--line), var(--line)) 50% / 1px 100% no-repeat;
+  }
+  .vbar span {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: var(--w);
+    background: var(--s1);
+  }
+  .vbar .pos {
+    left: 50%;
+    border-radius: 0 3px 3px 0;
+  }
+  .vbar .neg {
+    right: 50%;
+    border-radius: 3px 0 0 3px;
+    background: var(--s2);
   }
   .code {
     font-size: 0.4em;

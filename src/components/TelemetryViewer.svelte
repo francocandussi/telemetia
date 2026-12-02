@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import LineChart, { type Series } from './LineChart.svelte';
+  import EnvChips from './EnvChips.svelte';
   import {
     getTelIndex, getTelQ, getTelR, readParam, writeParams, href,
     type TelIndexItem, type TelSession, type TelDriver, type RaceTel,
@@ -252,6 +253,20 @@
   const trapMin = $derived(traps.length ? (traps[traps.length - 1].vmax ?? 0) - 5 : 0);
   const trapMax = $derived(traps[0]?.vmax ?? 1);
   const rColor = $derived(new Map(rPicks.map((p) => [p.c, COLORS[p.slot]])));
+
+  // Lluvia según neumáticos usados (el sensor de la pista no es confiable en los primeros años)
+  const WET = new Set(['INTERMEDIATE', 'WET']);
+  const rWet = $derived.by(() => {
+    if (!race) return null;
+    let wet = 0, tot = 0;
+    for (const d of race.drivers) for (const s of d.st) if (s.cmp && CMP[s.cmp]) { const n = s.b - s.a + 1; tot += n; if (WET.has(s.cmp)) wet += n; }
+    return tot ? wet / tot : null;
+  });
+  const qWet = $derived.by(() => {
+    if (!session) return null;
+    const c = session.drivers.map((d) => d.lap.cmp).filter((x): x is string => !!x && !!CMP[x]);
+    return c.length ? c.filter((x) => WET.has(x)).length / c.length : null;
+  });
 </script>
 
 {#if error}
@@ -274,6 +289,11 @@
       <button type="button" aria-pressed={mode === 'Q'} disabled={!current?.s.includes('Q')} onclick={() => (mode = 'Q')}>Clasificación</button>
       <button type="button" aria-pressed={mode === 'R'} disabled={!current?.s.includes('R')} onclick={() => (mode = 'R')}>Carrera</button>
     </div>
+    {#if mode === 'Q' && session?.env}
+      <div class="envrow"><EnvChips env={session.env} wet={qWet} label="Clasificación" /></div>
+    {:else if mode === 'R' && race?.env}
+      <div class="envrow"><EnvChips env={race.env} wet={rWet} label="Carrera" /></div>
+    {/if}
   </section>
 
   {#if mode === 'Q'}
@@ -488,6 +508,12 @@
   }
   .grow {
     flex: 1 1 260px;
+  }
+  .envrow {
+    flex-basis: 100%;
+  }
+  .envrow :global(.env) {
+    margin-top: 0;
   }
   .seg button:disabled {
     opacity: 0.4;
