@@ -1,5 +1,7 @@
 # TelemetIA
 
+**Web:** https://francocandussi.github.io/telemetia/
+
 Web para comparar históricamente pilotos y circuitos de Fórmula 1 (1950 → hoy): palmarés, rendimiento normalizado entre eras, ritmo de carrera vuelta a vuelta y telemetría de la era moderna.
 
 ## Stack
@@ -26,7 +28,7 @@ npm run build         # sitio estático en dist/
 npm run preview       # sirve dist/
 ```
 
-`dist/` se puede publicar tal cual en GitHub Pages, Netlify, Cloudflare Pages, etc.
+Cada push a `main` compila y publica el sitio en GitHub Pages (`.github/workflows/deploy.yml`). Para otro hosting en la raíz del dominio: `BASE_PATH=/ npm run build` y publicar `dist/`.
 
 ## Métricas de ritmo (1996+)
 
@@ -50,3 +52,9 @@ npm run test:e2e      # 45 pruebas de uso en Firefox (tests/e2e.py)
 ```
 
 `test:e2e` necesita el sitio servido (`npm run preview`) y `geckodriver --port 4444` corriendo. Usa sólo la biblioteca estándar de Python.
+
+## Créditos y licencias de los datos
+
+- Datos históricos: [Jolpica F1](https://github.com/jolpica/jolpica-f1) (continuación de Ergast). Sujetos a sus términos de uso.
+- Telemetría: [TracingInsights-Archive](https://github.com/TracingInsights-Archive), Apache-2.0, generada con [FastF1](https://github.com/theOehrly/Fast-F1).
+- Proyecto no oficial, sin relación con Formula 1 ni la FIA. F1 y Formula 1 son marcas de Formula One Licensing B.V.

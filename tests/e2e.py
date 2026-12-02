@@ -7,13 +7,13 @@ Requisitos: Firefox + geckodriver, y el sitio servido.
     geckodriver --port 4444                    # en otra
     python3 tests/e2e.py [carpeta_capturas]    # o: npm run test:e2e
 
-Variables: SITE_URL (http://localhost:4321), WEBDRIVER_URL (http://localhost:4444).
+Variables: SITE_URL (http://localhost:4321/telemetia), WEBDRIVER_URL (http://localhost:4444).
 Sale con código 1 si alguna prueba falla.
 """
 import base64, json, os, sys, tempfile, time, urllib.error, urllib.request
 
 W = os.environ.get("WEBDRIVER_URL", "http://localhost:4444")
-SITE = os.environ.get("SITE_URL", "http://localhost:4321").rstrip("/")
+SITE = os.environ.get("SITE_URL", "http://localhost:4321/telemetia").rstrip("/")
 EL = "element-6066-11e4-a52e-4f735466cecf"
 OUT = sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp(prefix="telemetia-e2e-")
 os.makedirs(OUT, exist_ok=True)
@@ -93,7 +93,7 @@ try:
     check("título y 4 secciones", count(".sec") == 4)
     check("ranking de victorias con 10 pilotos", count(".board li") == 20)
     click(".cta .btn.primary")
-    check("botón 'Comparar pilotos' navega", js("return location.pathname") == "/pilotos/")
+    check("botón 'Comparar pilotos' navega", js("return location.pathname").endswith("/pilotos/"))
 
     print("Pilotos")
     time.sleep(2)

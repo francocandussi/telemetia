@@ -16,6 +16,8 @@ from urllib.parse import unquote, urlparse
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 D = os.path.join(ROOT, "public", "data")
 DIST = os.path.join(ROOT, "dist")
+BASE = "/" + os.environ.get("BASE_PATH", "/telemetia").strip("/") + "/"
+BASE = "/" if BASE == "//" else BASE
 problems = []
 
 
@@ -96,7 +98,10 @@ for p in pages:
             if h.startswith(("http", "mailto:", "data:")):
                 continue
             links += 1
-            path = DIST + unquote(urlparse(h).path)
+            rel = unquote(urlparse(h).path)
+            if BASE != "/" and rel.startswith(BASE):
+                rel = "/" + rel[len(BASE):].lstrip("/")
+            path = DIST + rel
             if not (os.path.isfile(path) or os.path.isfile(path.rstrip("/") + "/index.html")):
                 problems.append(f"enlace roto {h} en {os.path.relpath(p, DIST)}")
 
