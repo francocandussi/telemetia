@@ -1,0 +1,131 @@
+---
+import Base from '../../layouts/Base.astro';
+import { loadMeta, loadCircuit } from '../../lib/server';
+import { circuitStats } from '../../lib/stats';
+import { href } from '../../lib/data';
+import * as f from '../../lib/format';
+
+export function getStaticPaths() {
+  return loadMeta().circuits.map((c) => ({ params: { ref: c[0] } }));
+}
+const { ref } = Astro.params as { ref: string };
+const c = loadCircuit(ref);
+const meta = loadMeta();
+const st = circuitStats(c);
+const names = new Map(meta.drivers.map((x) => [x[0], x[1]]));
+const dn = (r: string | null) => (r ? (names.get(r) ?? r) : '—');
+const races = [...c.races].reverse();
+---
+
+<Base title={c.name} description={`${c.name} (${c.loc}, ${c.country}): ${st.races} Grandes Premios de F1 desde ${st.first}. Ganadores, récords y evolución de los tiempos.`} active="circuitos">
+  <div class="wrap">
+    <section class="hero">
+      <div>
+        <p class="eyebrow">{f.flag(c.cc)} {c.loc}, {c.country}</p>
+        <h1>{c.name}</h1>
+        <p class="lead">{st.races} Grandes Premios entre {st.first} y {st.last}.</p>
+      </div>
+      <div class="actions">
+        <a class="btn primary" href={href(`circuitos/?c=${ref}`)}>Comparar con otros circuitos</a>
+        {c.wiki && <a class="btn" href={c.wiki} rel="noopener">Wikipedia</a>}
+      </div>
+    </section>
+
+    <div class="kpis">
+      <div class="kpi"><b>{st.races}</b><span>Grandes Premios</span></div>
+      <div class="kpi"><b>{st.distinctWinners}</b><span>ganadores distintos</span></div>
+      <div class="kpi"><b>{f.pct(st.poleWinPct)}</b><span>ganó el poleman</span></div>
+      <div class="kpi"><b>{st.poleRecord ? f.lap(st.poleRecord.ms) : '—'}</b><span>mejor clasificación {st.poleRecord ? `(${st.poleRecord.y})` : ''}</span></div>
+      <div class="kpi"><b>{st.lapRecord ? f.lap(st.lapRecord.ms) : '—'}</b><span>récord en carrera {st.lapRecord ? `(${st.lapRecord.y})` : ''}</span></div>
+    </div>
+
+    <div class="grid grid-2 tops">
+      <section class="card">
+        <h3>Más victorias · pilotos</h3>
+        <ol>{st.topDrivers.map(([r, n]) => <li><a href={href(`piloto/${r}/`)}>{dn(r)}</a><b>{n}</b></li>)}</ol>
+      </section>
+      <section class="card">
+        <h3>Más victorias · equipos</h3>
+        <ol>{st.topTeams.map(([t, n]) => <li><span>{t}</span><b>{n}</b></li>)}</ol>
+      </section>
+    </div>
+
+    <h2 class="section-title">Todas las ediciones</h2>
+    <section class="card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Año</th><th>Ganador</th><th>Equipo</th><th class="n">Largó</th><th>Pole</th><th class="n">Pole</th><th class="n">V. rápida</th><th class="n">Duración</th><th class="n">Llegaron</th></tr>
+          </thead>
+          <tbody>
+            {races.map((r) => (
+              <tr>
+                <td class="num">{r.y >= 1996 ? <a href={href(`carrera/?y=${r.y}&r=${r.rd}`)}>{r.y}</a> : r.y}</td>
+                <td>{r.w ? <a href={href(`piloto/${r.w}/`)}>{dn(r.w)}</a> : '—'}</td>
+                <td class="muted">{r.wt ?? '—'}</td>
+                <td class="n">{r.wg ? `P${r.wg}` : '—'}</td>
+                <td>{dn(r.p)}</td>
+                <td class="n">{f.lap(r.pt)}</td>
+                <td class="n">{f.lap(r.fl)}</td>
+                <td class="n">{f.duration(r.rt)}</td>
+                <td class="n">{r.fin}/{r.st}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</Base>
+
+<style>
+  .hero {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: end;
+    gap: 1.5rem;
+    margin-bottom: 1.5rem;
+  }
+  .hero > div:first-child {
+    display: grid;
+    gap: 0.5rem;
+  }
+  .actions {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+  .tops {
+    margin-top: 1rem;
+  }
+  ol {
+    margin: 0.75rem 0 0;
+    padding: 0;
+    list-style: none;
+    counter-reset: n;
+  }
+  ol li {
+    counter-increment: n;
+    display: flex;
+    gap: 0.6rem;
+    padding: 0.4rem 0;
+    border-bottom: 1px solid var(--line);
+  }
+  ol li::before {
+    content: counter(n);
+    color: var(--text-muted);
+    width: 1.2em;
+    font-variant-numeric: tabular-nums;
+  }
+  ol li b {
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
+  }
+  td a, ol a {
+    text-decoration: none;
+  }
+  td a:hover, ol a:hover {
+    text-decoration: underline;
+  }
+</style>

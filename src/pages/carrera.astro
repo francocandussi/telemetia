@@ -1,0 +1,23 @@
+---
+import Base from '../layouts/Base.astro';
+import RaceViewer from '../components/RaceViewer.svelte';
+---
+
+<Base title="Vuelta a vuelta" active="carrera">
+  <div class="wrap stack">
+    <div class="head">
+      <p class="eyebrow">Análisis de carrera · 1996 en adelante</p>
+      <h1>Vuelta a vuelta</h1>
+      <p class="lead">Posiciones, diferencia con el líder, tiempos por vuelta y ritmo real de cada piloto en cualquier Gran Premio.</p>
+    </div>
+    <RaceViewer client:load />
+  </div>
+</Base>
+
+<style>
+  .head {
+    display: grid;
+    gap: 0.5rem;
+    margin-bottom: 1.25rem;
+  }
+</style>

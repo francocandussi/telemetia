@@ -1,0 +1,213 @@
+---
+import Base from '../../layouts/Base.astro';
+import { loadMeta, loadDriver } from '../../lib/server';
+import { careerStats, seasonSeries } from '../../lib/stats';
+import { href, R } from '../../lib/data';
+import * as f from '../../lib/format';
+
+export function getStaticPaths() {
+  return loadMeta().drivers.map((d) => ({ params: { ref: d[0] } }));
+}
+
+const { ref } = Astro.params as { ref: string };
+const d = loadDriver(ref);
+const meta = loadMeta();
+const s = careerStats(d);
+const seasons = seasonSeries(d).reverse();
+const first = d.seasons[0].y;
+const last = d.seasons[d.seasons.length - 1].y;
+const circuitName = new Map(meta.circuits.map((c) => [c[0], c[1]]));
+const wins = d.races.filter((r) => r[R.pos] === 1).reverse();
+const age = d.dob ? Math.floor((Date.now() - new Date(d.dob).getTime()) / 3.15576e10) : null;
+// Pilotos con los que más compartió equipo
+const mates = new Map<string, number>();
+for (const r of d.races) if (r[R.mate]) mates.set(r[R.mate] as string, (mates.get(r[R.mate] as string) ?? 0) + 1);
+const topMates = [...mates.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+const names = new Map(meta.drivers.map((x) => [x[0], x[1]]));
+const kpis = [
+  ['Títulos', s.titles],
+  ['Victorias', s.wins],
+  ['Podios', s.podiums],
+  ['Poles', s.poles],
+  ['Carreras', s.starts],
+  ['% victorias', f.pct(s.winPct)],
+];
+---
+
+<Base title={d.name} description={`${d.name}: ${s.titles} títulos, ${s.wins} victorias y ${s.poles} poles en Fórmula 1 (${first}–${last}). Estadísticas, ritmo y comparación histórica.`} active="pilotos">
+  <div class="wrap">
+    <section class="hero">
+      <div>
+        <p class="eyebrow">{f.flag(d.cc)} {f.country(d.cc)}{d.num ? ` · #${d.num}` : ''}{d.dob ? ` · nacido el ${new Date(d.dob + 'T12:00:00').toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' })}` : ''}</p>
+        <h1>{d.name}{d.code && <span class="code">{d.code}</span>}</h1>
+        <p class="lead">
+          {first === last ? `Temporada ${first}` : `${first}–${last}`} · {s.seasons} {s.seasons === 1 ? 'temporada' : 'temporadas'} · {Object.values(d.teams).slice(0, 6).join(', ')}{Object.keys(d.teams).length > 6 ? '…' : ''}
+        </p>
+      </div>
+      <div class="actions">
+        <a class="btn primary" href={href(`pilotos/?p=${ref}`)}>Comparar con otros pilotos</a>
+        {d.wiki && <a class="btn" href={d.wiki} rel="noopener">Wikipedia</a>}
+      </div>
+    </section>
+
+    <div class="kpis">
+      {kpis.map(([k, v]) => <div class="kpi"><b>{typeof v === 'number' ? f.int(v) : v}</b><span>{k}</span></div>)}
+    </div>
+
+    <div class="grid grid-3 facts">
+      <section class="card">
+        <h3>Rendimiento normalizado</h3>
+        <dl>
+          <dt>Puntos por carrera (sistema actual)</dt><dd>{f.dec2(s.modernPerStart)}</dd>
+          <dt>Posición media de llegada</dt><dd>{f.dec1(s.avgFinish)}</dd>
+          <dt>Posición media de largada</dt><dd>{f.dec1(s.avgGrid)}</dd>
+          <dt>Abandonos</dt><dd>{f.pct(s.dnfPct)}</dd>
+        </dl>
+      </section>
+      <section class="card">
+        <h3>Ritmo y velocidad <span class="muted">· 1996+</span></h3>
+        <dl>
+          <dt>Ritmo de carrera vs. el mejor</dt><dd>{f.signedPct(s.pace)}</dd>
+          <dt>Distancia a la pole</dt><dd>{f.signedPct(s.qgap)}</dd>
+          <dt>Consistencia (variación)</dt><dd>{f.pct2(s.cons)}</dd>
+          <dt>Posiciones ganadas en vuelta 1</dt><dd>{f.signed(s.lap1)}</dd>
+        </dl>
+      </section>
+      <section class="card">
+        <h3>Contra sus compañeros</h3>
+        <dl>
+          <dt>Duelos de clasificación</dt><dd>{s.tmQwin + s.tmQloss ? `${s.tmQwin} – ${s.tmQloss}` : '—'}</dd>
+          <dt>Distancia media en clasificación</dt><dd>{f.signedPct(s.tmQ, 3)}</dd>
+          <dt>Distancia media en ritmo</dt><dd>{f.signedPct(s.tmPace, 3)}</dd>
+          <dt>Compañeros frecuentes</dt><dd class="small">{topMates.length ? topMates.map(([m, n]) => `${names.get(m) ?? m} (${n})`).join(', ') : '—'}</dd>
+        </dl>
+      </section>
+    </div>
+
+    <h2 class="section-title">Temporada por temporada</h2>
+    <section class="card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Año</th><th>Equipo</th><th class="n">Campeonato</th><th class="n">Puntos</th><th class="n">Carreras</th>
+              <th class="n">Victorias</th><th class="n">Pts/carrera (2010+)</th><th class="n">Ritmo vs mejor</th><th class="n">vs. compañero (clasif.)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {seasons.map((x) => (
+              <tr>
+                <td class="num">{x.y}{!x.done && <span class="muted"> · en curso</span>}</td>
+                <td>{x.teams.join(' / ')}</td>
+                <td class="n">{x.cp ? `${x.cp}º` : '—'}</td>
+                <td class="n">{f.dec1(x.pts).replace(',0', '')}</td>
+                <td class="n">{x.starts}</td>
+                <td class="n">{x.wins || '—'}</td>
+                <td class="n">{f.dec2(x.modernPerStart)}</td>
+                <td class="n">{f.signedPct(x.pace)}</td>
+                <td class="n">{f.signedPct(x.tmQ, 3)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    {wins.length > 0 && (
+      <>
+        <h2 class="section-title">Victorias ({wins.length})</h2>
+        <section class="card">
+          <ul class="wins">
+            {wins.map((r) => (
+              <li>
+                <span class="num muted">{r[R.year]}</span>{' '}
+                {r[R.year] >= 1996 ? (
+                  <a href={href(`carrera/?y=${r[R.year]}&r=${r[R.round]}&p=${ref}`)}>{circuitName.get(r[R.circuit]) ?? r[R.circuit]}</a>
+                ) : (
+                  <a href={href(`circuito/${r[R.circuit]}/`)}>{circuitName.get(r[R.circuit]) ?? r[R.circuit]}</a>
+                )}
+                <span class="muted"> · desde P{r[R.grid] || '?'}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </>
+    )}
+    {age !== null && <p class="note foot-note">Datos: Jolpica F1, actualizados el {meta.built}.</p>}
+  </div>
+</Base>
+
+<style>
+  .hero {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: end;
+    gap: 1.5rem;
+    margin-bottom: 1.5rem;
+  }
+  .hero > div:first-child {
+    display: grid;
+    gap: 0.5rem;
+  }
+  .code {
+    font-size: 0.4em;
+    vertical-align: middle;
+    margin-left: 0.6rem;
+    padding: 0.2em 0.55em;
+    border-radius: 6px;
+    background: var(--accent);
+    color: #fff;
+    letter-spacing: 0.06em;
+  }
+  .actions {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+  .facts {
+    margin-top: 1rem;
+  }
+  dl {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.5rem 1rem;
+    margin: 0.8rem 0 0;
+    font-size: 0.9rem;
+  }
+  dt {
+    color: var(--text-secondary);
+  }
+  dd {
+    margin: 0;
+    font-weight: 700;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  dd.small {
+    font-weight: 500;
+    font-size: 0.82rem;
+    max-width: 22ch;
+  }
+  .wins {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    columns: 3 260px;
+    gap: 1.5rem;
+    font-size: 0.9rem;
+  }
+  .wins li {
+    padding: 0.25rem 0;
+    break-inside: avoid;
+  }
+  .wins a {
+    text-decoration: none;
+  }
+  .wins a:hover {
+    text-decoration: underline;
+  }
+  .foot-note {
+    margin-top: 1.5rem;
+  }
+</style>

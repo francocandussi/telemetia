@@ -1,0 +1,23 @@
+---
+import Base from '../layouts/Base.astro';
+import DriverCompare from '../components/DriverCompare.svelte';
+---
+
+<Base title="Comparar pilotos" active="pilotos">
+  <div class="wrap stack">
+    <div class="head">
+      <p class="eyebrow">Comparador histórico</p>
+      <h1>Pilotos</h1>
+      <p class="lead">Hasta cuatro pilotos de cualquier época, lado a lado: palmarés, rendimiento normalizado, ritmo de carrera y duelos con sus compañeros.</p>
+    </div>
+    <DriverCompare client:load />
+  </div>
+</Base>
+
+<style>
+  .head {
+    display: grid;
+    gap: 0.5rem;
+    margin-bottom: 1.25rem;
+  }
+</style>

@@ -1,0 +1,24 @@
+---
+import Base from '../layouts/Base.astro';
+import TelemetryViewer from '../components/TelemetryViewer.svelte';
+---
+
+<Base title="Telemetría" active="telemetria" description="Telemetría de Fórmula 1 desde 2018: velocidad, acelerador, freno y marchas a lo largo de la vuelta, dominio por mini-sector y estrategia de neumáticos.">
+  <div class="wrap stack">
+    <div class="head">
+      <p class="eyebrow">Era moderna · 2018 en adelante</p>
+      <h1>Telemetría</h1>
+      <p class="lead">Velocidad, acelerador, freno y marcha metro a metro. Compará vueltas de clasificación de cualquier piloto y año, y mirá la estrategia de neumáticos y la velocidad punta en carrera.</p>
+    </div>
+    <TelemetryViewer client:load />
+    <p class="note">Telemetría: <a href="https://github.com/TracingInsights-Archive" rel="noopener">TracingInsights-Archive</a> (Apache-2.0), generada con FastF1.</p>
+  </div>
+</Base>
+
+<style>
+  .head {
+    display: grid;
+    gap: 0.5rem;
+    margin-bottom: 1.25rem;
+  }
+</style>

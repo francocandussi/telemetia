@@ -1,0 +1,23 @@
+---
+import Base from '../layouts/Base.astro';
+import CircuitCompare from '../components/CircuitCompare.svelte';
+---
+
+<Base title="Comparar circuitos" active="circuitos">
+  <div class="wrap stack">
+    <div class="head">
+      <p class="eyebrow">Comparador histórico</p>
+      <h1>Circuitos</h1>
+      <p class="lead">Cómo cambió la velocidad en cada trazado desde 1950, cuánto pesa la pole, cuánta acción hay en pista y quién manda en cada circuito.</p>
+    </div>
+    <CircuitCompare client:load />
+  </div>
+</Base>
+
+<style>
+  .head {
+    display: grid;
+    gap: 0.5rem;
+    margin-bottom: 1.25rem;
+  }
+</style>

@@ -1,0 +1,21 @@
+{
+  "name": "telemetia",
+  "type": "module",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "data": "python3 scripts/build_data.py",
+    "telemetry": "python3 scripts/build_telemetry.py",
+    "test:data": "python3 tests/check_data.py",
+    "test:e2e": "python3 tests/e2e.py",
+    "test": "npm run build && npm run test:data"
+  },
+  "dependencies": {
+    "@astrojs/svelte": "^9.1.6",
+    "astro": "^7.4.14",
+    "svelte": "^5.59.2"
+  }
+}
