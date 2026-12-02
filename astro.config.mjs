@@ -3,7 +3,7 @@ import { defineConfig } from 'astro/config';
 import svelte from '@astrojs/svelte';
 
 // En local el sitio va en la raíz (http://localhost:4321/).
-// GitHub Pages lo sirve en /telemetia/: el workflow compila con BASE_PATH=/telemetia
+// GitHub Pages lo sirve en /telemetria/: el workflow compila con BASE_PATH=/telemetria
 const base = process.env.BASE_PATH ?? '/';
 
 export default defineConfig({

@@ -18,7 +18,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      BASE_PATH: /telemetia
+      BASE_PATH: /telemetria
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

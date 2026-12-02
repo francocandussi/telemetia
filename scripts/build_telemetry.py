@@ -37,7 +37,7 @@ OWNER = "TracingInsights-Archive"
 RAW = f"https://raw.githubusercontent.com/{OWNER}"
 API = f"https://api.github.com/repos/{OWNER}"
 STEP_M = 10  # resolución de la telemetría remuestreada (metros)
-UA = {"User-Agent": "telemetia-build/1.0"}
+UA = {"User-Agent": "telemetria-build/1.0"}
 
 stats = {"bytes": 0, "files": 0}
 

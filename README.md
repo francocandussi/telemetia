@@ -1,6 +1,6 @@
-# TelemetIA
+# Telemetria
 
-**Web:** https://francocandussi.github.io/telemetia/
+**Web:** https://francocandussi.github.io/telemetria/
 
 Web para comparar históricamente pilotos y circuitos de Fórmula 1 (1950 → hoy): palmarés, rendimiento normalizado entre eras, ritmo de carrera vuelta a vuelta y telemetría de la era moderna.
 
@@ -28,7 +28,7 @@ npm run build         # sitio estático en dist/
 npm run preview       # sirve dist/
 ```
 
-Cada push a `main` compila y publica el sitio en GitHub Pages (`.github/workflows/deploy.yml`). En local el sitio va en la raíz (`http://localhost:4321/`); el workflow compila con `BASE_PATH=/telemetia` para Pages. Para otro hosting, publicar `dist/` tal cual.
+Cada push a `main` compila y publica el sitio en GitHub Pages (`.github/workflows/deploy.yml`). En local el sitio va en la raíz (`http://localhost:4321/`); el workflow compila con `BASE_PATH=/telemetria` para Pages. Para otro hosting, publicar `dist/` tal cual.
 
 ## Métricas de ritmo (1996+)
 

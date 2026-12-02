@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Genera los JSON estáticos de TelemetIA a partir del volcado CSV de Jolpica F1
+Genera los JSON estáticos de Telemetria a partir del volcado CSV de Jolpica F1
 (sucesor de la Ergast API). Uso:
 
     python3 scripts/build_data.py              # descarga el volcado y genera public/data
@@ -42,7 +42,7 @@ def log(*a):
 def fetch_dump():
     os.makedirs(CACHE, exist_ok=True)
     log("Descargando volcado de Jolpica…")
-    req = urllib.request.Request(DUMP_URL, headers={"User-Agent": "telemetia-build/1.0"})
+    req = urllib.request.Request(DUMP_URL, headers={"User-Agent": "telemetria-build/1.0"})
     with urllib.request.urlopen(req, timeout=300) as r:
         data = r.read()
     with zipfile.ZipFile(io.BytesIO(data)) as z:
